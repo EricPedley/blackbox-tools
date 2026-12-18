@@ -544,11 +544,14 @@ void outputSlowFrameFields(flightLog_t *log, int64_t *frame)
             needComma = true;
         }
 
-        if ((i == log->slowFieldIndexes.flightModeFlags || i == log->slowFieldIndexes.stateFlags)
+        if ((i == log->slowFieldIndexes.flightModeFlags || i == log->slowFieldIndexes.flightModeFlags2
+                || i == log->slowFieldIndexes.stateFlags)
                 && options.unitFlags == UNIT_FLAGS) {
 
             if (i == log->slowFieldIndexes.flightModeFlags) {
-                flightlogFlightModeToString(frame[i], buffer, BUFFER_LEN);
+                flightlogModeFlagsToString(log, frame[i], 0, buffer, BUFFER_LEN);
+            } else if (i == log->slowFieldIndexes.flightModeFlags2) {
+                flightlogModeFlagsToString(log, frame[i], 32, buffer, BUFFER_LEN);
             } else {
                 flightlogFlightStateToString(frame[i], buffer, BUFFER_LEN);
             }
@@ -879,6 +882,9 @@ void applyFieldUnits(flightLog_t *log)
         // Slow frame fields:
         if (log->slowFieldIndexes.flightModeFlags > -1) {
             slowFieldUnit[log->slowFieldIndexes.flightModeFlags] = options.unitFlags;
+        }
+        if (log->slowFieldIndexes.flightModeFlags2 > -1) {
+            slowFieldUnit[log->slowFieldIndexes.flightModeFlags2] = options.unitFlags;
         }
         if (log->slowFieldIndexes.stateFlags > -1) {
             slowFieldUnit[log->slowFieldIndexes.stateFlags] = options.unitFlags;

@@ -23,6 +23,7 @@
 #endif
 
 #include "parser.h"
+#include "semver.h"
 #include "tools.h"
 #include "decoders.h"
 
@@ -212,6 +213,7 @@ static void clearFieldIdents(flightLog_t *log)
 
     memset(&log->mainFieldIndexes, (char) 0xFF, sizeof(log->mainFieldIndexes));
     memset(&log->gpsFieldIndexes, (char) 0xFF, sizeof(log->gpsFieldIndexes));
+    memset(&log->slowFieldIndexes, (char) 0xFF, sizeof(log->slowFieldIndexes));
     memset(&log->gpsHomeFieldIndexes, (char) 0xFF, sizeof(log->gpsHomeFieldIndexes));
 }
 
@@ -264,6 +266,8 @@ static void identifySlowFields(flightLog_t *log, flightLogFrameDef_t *frameDef)
 
         if (strcmp(fieldName, "flightModeFlags") == 0) {
             log->slowFieldIndexes.flightModeFlags = i;
+        } else if (strcmp(fieldName, "flightModeFlags2") == 0) {
+            log->slowFieldIndexes.flightModeFlags2 = i;
         } else if (strcmp(fieldName, "stateFlags") == 0) {
             log->slowFieldIndexes.stateFlags = i;
         } else if (strcmp(fieldName, "failsafePhase") == 0) {
@@ -968,6 +972,48 @@ void flightlogFlightModeToString(uint32_t flightMode, char *dest, int destLen)
     flightlogDecodeFlagsToString(flightMode, FLIGHT_LOG_FLIGHT_MODE_COUNT, FLIGHT_LOG_FLIGHT_MODE_NAME, dest, destLen);
 }
 
+void flightlogModeFlagsToString(const flightLog_t *log, uint32_t flags, int firstBox, char *dest, int destLen)
+{
+    const char *fcVersion = log->private->fcVersion[0] ? log->private->fcVersion : NULL;
+    const char * const *names;
+    unsigned count;
+
+    // fcVersion is only known for Betaflight (the "Firmware revision" header)
+    if (!fcVersion || !semver_gte_string(fcVersion, "4.0.0")) {
+        if (firstBox == 0) {
+            flightlogFlightModeToString(flags, dest, destLen);
+        } else {
+            snprintf(dest, destLen, "%u", flags);
+        }
+        return;
+    }
+
+    if (semver_gte_string(fcVersion, "2026.6.0")) {
+        names = FLIGHT_LOG_BOX_NAME_BF2026_6;
+        count = FLIGHT_LOG_BOX_COUNT_BF2026_6;
+    } else if (semver_gte_string(fcVersion, "2025.12.0")) {
+        names = FLIGHT_LOG_BOX_NAME_BF2025_12;
+        count = FLIGHT_LOG_BOX_COUNT_BF2025_12;
+    } else {
+        names = FLIGHT_LOG_BOX_NAME_BF4;
+        count = FLIGHT_LOG_BOX_COUNT_BF4;
+    }
+
+    // name the boxes this word covers; a bit past the table prints as BOX<n>
+    const char *window[32];
+    char unnamed[32][12];
+    for (int i = 0; i < 32; i++) {
+        unsigned box = firstBox + i;
+        if (box < count) {
+            window[i] = names[box];
+        } else {
+            snprintf(unnamed[i], sizeof(unnamed[i]), "BOX%u", box);
+            window[i] = unnamed[i];
+        }
+    }
+    flightlogDecodeFlagsToString(flags, 32, window, dest, destLen);
+}
+
 void flightlogFlightStateToString(uint32_t flightState, char *dest, int destLen)
 {
     flightlogDecodeFlagsToString(flightState, FLIGHT_LOG_FLIGHT_STATE_COUNT, FLIGHT_LOG_FLIGHT_STATE_NAME, dest, destLen);
@@ -1261,6 +1307,17 @@ static bool completeGPSFrame(flightLog_t *log, mmapStream_t *stream, uint8_t fra
 
 	flightLogApplyGPSFrameTimeRollover(log);
 
+    if (!log->private->gpsHomeIsValid) {
+        // Betaflight writes a GPS home (H) frame only once it has a home, and until then logs the
+        // coordinates relative to a zero home -- i.e. absolute.  So a G frame before any H frame is
+        // valid, with the home zero (gpsHomeHistory is cleared per log).
+        if (!log->private->gpsNoHomeWarned) {
+            fprintf(stderr, "Warning: GPS frames with no GPS home frame before them -- decoding them with a zero home (absolute coordinates)\n");
+            log->private->gpsNoHomeWarned = true;
+        }
+        log->private->gpsHomeIsValid = true;
+    }
+
     if (log->private->onFrameReady) {
         log->private->onFrameReady(log, log->private->gpsHomeIsValid, log->private->lastGPS, frameType, log->frameDefs[frameType].fieldCount, frameStart - stream->data, frameEnd - frameStart);
     }
@@ -1334,6 +1391,8 @@ bool flightLogParse(flightLog_t *log, int logIndex, FlightLogMetadataReady onMet
     }
 
     private->gpsHomeIsValid = false;
+    private->gpsNoHomeWarned = false;
+    memset(private->gpsHomeHistory, 0, sizeof(private->gpsHomeHistory));
     flightLogInvalidateStream(log);
 
     private->mainHistory[0] = private->blackboxHistoryRing[0];

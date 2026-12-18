@@ -113,6 +113,14 @@ typedef enum {
 
 extern const char * const FLIGHT_LOG_FLIGHT_MODE_NAME[];
 
+// rcModeActivationMask box names (what Betaflight 4.0+ logs as flightModeFlags), per firmware era
+extern const char * const FLIGHT_LOG_BOX_NAME_BF4[];
+extern const unsigned FLIGHT_LOG_BOX_COUNT_BF4;
+extern const char * const FLIGHT_LOG_BOX_NAME_BF2025_12[];
+extern const unsigned FLIGHT_LOG_BOX_COUNT_BF2025_12;
+extern const char * const FLIGHT_LOG_BOX_NAME_BF2026_6[];
+extern const unsigned FLIGHT_LOG_BOX_COUNT_BF2026_6;
+
 typedef enum {
     GPS_FIX_HOME   = (1 << 0),
     GPS_FIX        = (1 << 1),

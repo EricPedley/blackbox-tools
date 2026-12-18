@@ -78,6 +78,7 @@ typedef struct gpsHFieldIndexes_t {
 
 typedef struct slowFieldIndexes_t {
     int flightModeFlags;
+    int flightModeFlags2; // boxes 32-63 of rcModeActivationMask, where the firmware logs them
     int stateFlags;
     int failsafePhase;
 } slowFieldIndexes_t;
@@ -195,6 +196,7 @@ typedef struct flightLogPrivate_t
 
     int64_t gpsHomeHistory[2][FLIGHT_LOG_MAX_FIELDS]; // 0 - space to decode new frames into, 1 - previous frame
     bool gpsHomeIsValid;
+    bool gpsNoHomeWarned;
 
     //Because these events don't depend on previous events, we don't keep copies of the old state, just the current one:
     flightLogEvent_t lastEvent;
@@ -225,6 +227,9 @@ int flightLogAmperageADCToMilliamps(flightLog_t *log, uint16_t amperageADC);
 double flightlogGyroToRadiansPerSecond(flightLog_t *log, int32_t gyroRaw);
 double flightlogAccelerationRawToGs(flightLog_t *log, int32_t accRaw);
 void flightlogFlightModeToString(uint32_t flightMode, char *dest, int destLen);
+// flightModeFlags as the log's firmware wrote it: mode-switch boxes (Betaflight 4.0+, firstBox 0 for
+// flightModeFlags, 32 for flightModeFlags2) or, for older firmware, the flight-mode flags
+void flightlogModeFlagsToString(const flightLog_t *log, uint32_t flags, int firstBox, char *dest, int destLen);
 void flightlogFlightStateToString(uint32_t flightState, char *dest, int destLen);
 void flightlogFailsafePhaseToString(uint8_t failsafePhase, char *dest, int destLen);
 
